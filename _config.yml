@@ -1,3 +1,11 @@
 theme: jekyll-theme-minimal
-title: eXtended Mean-Shift Edge Bundling (xMSEB) website.
-description: This page is dedicated for the xMSEB, showcasing the results, user set-up and the usesage.
+title: "xMSEB: Extended Mean-Shift Edge Bundling"
+description: Fast, artifact-free edge bundling for 2D and 3D networks, with edge weights and directed edges.
+exclude:
+  - CLAUDE.md
+  - README.md
+  - Gemfile
+  - Gemfile.lock
+  - vendor
+  - .bundle
+  - .sass-cache

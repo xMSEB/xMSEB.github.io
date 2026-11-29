@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Graph Viewer</title>
+  <title>xMSEB 3D Viewer</title>
   <script type="importmap">
   {
     "imports": {
@@ -17,168 +17,103 @@
     html, body { width: 100%; height: 100%; overflow: hidden; }
     canvas { display: block; width: 100% !important; height: 100% !important; }
 
+    #loading {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      font: 14px system-ui, -apple-system, sans-serif; color: #888; pointer-events: none;
+    }
+    body[data-ready="1"] #loading { display: none; }
+
     #toolbar {
-      position: fixed;
-      bottom: 16px;
-      left: 50%;
-      transform: translateX(-50%);
-      display: flex;
-      gap: 4px;
-      padding: 4px;
-      background: rgba(20, 20, 20, 0.75);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      z-index: 10;
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 4px; padding: 4px;
+      background: rgba(240, 240, 240, 0.8);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      border-radius: 8px; border: 1px solid rgba(0, 0, 0, 0.1); z-index: 10;
     }
     #toolbar[hidden] { display: none; }
-
-    #toolbar.light-bg {
-      background: rgba(240, 240, 240, 0.8);
-      border-color: rgba(0, 0, 0, 0.1);
-    }
+    #toolbar.dark-bg { background: rgba(20, 20, 20, 0.75); border-color: rgba(255, 255, 255, 0.08); }
 
     .algo-btn {
-      padding: 6px 14px;
-      background: transparent;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 6px;
-      color: rgba(255, 255, 255, 0.5);
-      font-size: 12px;
-      font-family: system-ui, -apple-system, sans-serif;
-      cursor: pointer;
-      transition: all 0.15s;
-      white-space: nowrap;
-    }
-    .algo-btn:hover {
-      border-color: rgba(255, 255, 255, 0.25);
-      color: rgba(255, 255, 255, 0.8);
-    }
-    .algo-btn.active {
-      background: rgba(255, 255, 255, 0.08);
-      border-color: var(--algo-color, rgba(255, 255, 255, 0.3));
-      color: var(--algo-color, #fff);
-      font-weight: 600;
-    }
-
-    .light-bg .algo-btn {
-      border-color: rgba(0, 0, 0, 0.12);
+      padding: 6px 14px; background: transparent;
+      border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 6px;
       color: rgba(0, 0, 0, 0.45);
+      font: 12px system-ui, -apple-system, sans-serif;
+      cursor: pointer; transition: all 0.15s; white-space: nowrap;
     }
-    .light-bg .algo-btn:hover {
-      border-color: rgba(0, 0, 0, 0.25);
-      color: rgba(0, 0, 0, 0.7);
+    .algo-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .algo-btn.loading { cursor: progress; }
+    .algo-btn:hover:not(:disabled) { border-color: rgba(0, 0, 0, 0.25); color: rgba(0, 0, 0, 0.7); }
+    .algo-btn.active {
+      background: rgba(0, 0, 0, 0.06); border-color: var(--algo-color);
+      color: var(--algo-color); font-weight: 600;
     }
-    .light-bg .algo-btn.active {
-      background: rgba(0, 0, 0, 0.06);
-      color: var(--algo-color, #333);
-    }
-
-    .algo-btn.no-gpu {
-      opacity: 0.35;
-      cursor: not-allowed;
-    }
-
-    #webgpu-notice {
-      position: fixed;
-      bottom: 56px;
-      left: 50%;
-      transform: translateX(-50%);
-      padding: 4px 10px;
-      background: rgba(20, 20, 20, 0.75);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      border-radius: 6px;
-      border: 1px solid rgba(255, 180, 0, 0.35);
-      color: rgba(255, 180, 0, 0.85);
-      font-size: 11px;
-      font-family: system-ui, -apple-system, sans-serif;
-      white-space: nowrap;
-      z-index: 10;
-    }
-    #webgpu-notice[hidden] { display: none; }
-    .light-bg-notice {
-      background: rgba(240, 240, 240, 0.85);
-      color: rgba(160, 100, 0, 0.9);
-      border-color: rgba(160, 100, 0, 0.3);
-    }
+    .dark-bg .algo-btn { border-color: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.5); }
+    .dark-bg .algo-btn:hover { border-color: rgba(255, 255, 255, 0.25); color: rgba(255, 255, 255, 0.8); }
+    .dark-bg .algo-btn.active { background: rgba(255, 255, 255, 0.08); }
   </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="webgpu-notice" hidden></div>
+<div id="loading">Loading…</div>
 <div id="toolbar" hidden></div>
 <script type="module">
 /**
- * viewer.html — standalone xMSEB graph viewer
+ * viewer.html — standalone xMSEB / MSEB / VBEB / FDEB 3D viewer
  *
  * URL parameters:
- *   data        Fallback path to a single JSON file             (default: graph.json)
- *   gpu         Path to xMSEB (GPU) JSON file                   (optional)
- *   cpu         Path to xMSEB (CPU) JSON file                   (optional)
- *   mseb        Path to MSEB JSON file                          (optional)
- *   unbundled   Path to Unbundled/original JSON file             (optional)
- *   mode        Initial active algorithm: gpu|cpu|mseb|unbundled (default: gpu)
- *   edgeColor   Hex color for ALL edges (overrides per-algo), no #  (optional)
- *   opacity     Edge opacity 0–1                                (default: per-algo)
- *   bg          Hex background color, no #                      (default: 0d0d0d)
- *   nodeColor   Hex node color, no #                            (default: ffffff)
- *   directed    1 to use dirStart→dirEnd gradient               (default: 0)
- *   dirStart    Hex start color for directed gradient           (default: 26c6da)
- *   dirEnd      Hex end color for directed gradient             (default: ef5350)
+ *   data     URL of a graph directory (see format below)         (default: graph)
+ *   mode     Initially shown edge set:
+ *            unbundled | fdeb | vbeb | mseb | xmseb              (default: xmseb)
+ *   techs    Comma-separated techniques that have data, e.g.
+ *            fdeb,vbeb,mseb,xmseb; other buttons are disabled    (default: all four)
+ *   missing  JSON object {tech: reason}, shown as the tooltip of a disabled button (optional)
+ *   bg       Hex background color, no #                          (default: ffffff)
+ *   ui       0 hides the toolbar (for screenshots)               (default: 1)
+ *   opacity  Edge opacity 0-1, overrides the edge-count default  (optional)
  *
- * When gpu/cpu/mseb/unbundled params are provided, the viewer loads those files
- * and shows toggle buttons to switch between them. If none are set, falls back to
- * loading the single `data` file and extracting the first available edge set.
+ * Data format (written by _scripts/build_viewer_data.py), one directory per dataset, no whitespace.
+ * Only base.json and the shown technique's file are fetched; the others load on first click.
+ *   <data>/base.json    {"v":2, "nodes":[q,q,q,...], "original":{"e":[i,j,i,j,...]},
+ *                       "view":{"c":[x,y,z],"h":[x,y,z]}}   (camera framing box in scene coords)
+ *   <data>/<tech>.json  E, for tech in xmseb | mseb | fdeb | vbeb (if a result exists)
+ *   "original" = the straight unbundled edges, as pairs of 0-based indices into "nodes".
+ *   E = {"k":18 | "n":[points per edge...], "d":[...]}
+ *   q = coordinate quantized to 0..65535, decoded as c = q/655.35 - 50 (scene is within +-50).
+ *       All files of a dataset share one normalization (box around nodes and all techniques).
+ *   "k" is the number of points per edge when constant, otherwise "n" lists it per edge
+ *   (FDEB and VBEB polylines have varying point counts).
+ *   "d" holds, per edge, the first point's absolute q triple followed by per-point
+ *   q-deltas from the previous point (3 ints per point).
  *
- * Jekyll usage example:
- *   <iframe
- *     src="/assets/viewer.html?gpu=graphs/email_gpu.json&mseb=graphs/email_mseb.json&unbundled=graphs/email_orig.json&bg=0d0d0d"
- *     width="100%" height="500" frameborder="0" allowfullscreen>
- *   </iframe>
+ * On switching algorithm, posts {type:'xmseb-viewer-mode', mode} to the parent window.
  */
 
 import * as THREE            from 'three';
 import { OrbitControls }     from 'three/addons/controls/OrbitControls.js';
 
-// ── Algorithm definitions ────────────────────────────────────────────────────
-
 const ALGORITHMS = [
-  { key: 'gpu',       param: 'gpu',       label: 'xMSEB (GPU)', color: '#4fc3f7', opacity: 0.55, edgeKeys: ['xmseb'] },
-  { key: 'cpu',       param: 'cpu',       label: 'xMSEB (CPU)', color: '#ce93d8', opacity: 0.55, edgeKeys: ['xmsebCpu', 'xmseb'] },
-  { key: 'mseb',      param: 'mseb',      label: 'MSEB',        color: '#69f0ae', opacity: 0.55, edgeKeys: ['mseb'] },
-  { key: 'unbundled', param: 'unbundled', label: 'Unbundled',   color: '#ff8a65', opacity: 0.45, edgeKeys: ['original'] },
+  { key: 'unbundled', label: 'Unbundled', color: '#757575' },
+  { key: 'fdeb',  label: 'FDEB',  color: '#e65100' },
+  { key: 'vbeb',  label: 'VBEB',  color: '#6a1b9a' },
+  { key: 'mseb',  label: 'MSEB',  color: '#2e7d32' },
+  { key: 'xmseb', label: 'xMSEB', color: '#1565c0' },
 ];
 
-// ── WebGPU support detection ─────────────────────────────────────────────────
+const p        = new URLSearchParams(location.search);
+const DATA_URL = (p.get('data') ?? 'graph').replace(/\/+$/, '');
+const TECHS    = (p.get('techs') ?? 'fdeb,vbeb,mseb,xmseb').split(',');
+let MISSING = {};
+try { MISSING = JSON.parse(p.get('missing') ?? '{}') || {}; } catch (e) { /* no tooltips */ }
+const available = key => key === 'unbundled' || TECHS.includes(key);
+const MODE     = ALGORITHMS.some(a => a.key === p.get('mode') && available(a.key)) ? p.get('mode') : 'xmseb';
+const BG_HEX   = p.get('bg')   ?? 'ffffff';
+const SHOW_UI  = p.get('ui')   !== '0';
+const OPACITY_PARAM = p.get('opacity');
 
-const GPU_SUPPORTED = typeof navigator !== 'undefined' && !!navigator.gpu;
-
-// ── URL config ───────────────────────────────────────────────────────────────
-
-const p               = new URLSearchParams(location.search);
-const DATA_URL        = p.get('data')      ?? 'graph.json';
-const MODE            = p.get('mode')      ?? 'gpu';
-const EDGE_HEX        = p.get('edgeColor');          // null if not set
-const EDGE_OVERRIDE   = EDGE_HEX != null;
-const OPACITY_PARAM   = p.get('opacity');
-const BG_HEX          = p.get('bg')        ?? '0d0d0d';
-const NODE_HEX        = p.get('nodeColor') ?? 'ffffff';
-const DIRECTED        = p.get('directed')  === '1';
-const DIR_START       = p.get('dirStart')  ?? '26c6da';
-const DIR_END         = p.get('dirEnd')    ?? 'ef5350';
-
-const BG_INT   = parseInt(BG_HEX,   16);
-const NODE_INT = parseInt(NODE_HEX, 16);
-
-// Auto-select blending: additive on dark backgrounds, normal on light ones
-const { r: br, g: bgc, b: bb } = { r: (BG_INT >> 16) & 0xff, g: (BG_INT >> 8) & 0xff, b: BG_INT & 0xff };
-const IS_LIGHT_BG = (br + bgc + bb) / (3 * 255) > 0.5;
+const BG_INT = parseInt(BG_HEX, 16);
+const IS_LIGHT_BG = (((BG_INT >> 16) & 0xff) + ((BG_INT >> 8) & 0xff) + (BG_INT & 0xff)) / (3 * 255) > 0.5;
 const BLENDING    = IS_LIGHT_BG ? THREE.NormalBlending : THREE.AdditiveBlending;
-
-// Check if any per-algorithm file params are provided
-const hasAlgoParams = ALGORITHMS.some(a => p.has(a.param));
+const NODE_INT    = IS_LIGHT_BG ? 0x444444 : 0xffffff;
 
 // ── Three.js setup ───────────────────────────────────────────────────────────
 
@@ -258,89 +193,68 @@ function _updateKeyboardCamera() {
   renderer.render(scene, camera);
 })();
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
+// ── Data decoding + scene building ───────────────────────────────────────────
 
-/** Extract the first available edge array from a JSON object using a priority list of keys. */
-function extractEdges(data, preferredKeys) {
-  for (const k of preferredKeys) {
-    if (data[k]?.length) return data[k];
-  }
-  // Fallback: try all known edge keys
-  for (const k of ['xmseb', 'xmsebCpu', 'mseb', 'original']) {
-    if (data[k]?.length) return data[k];
-  }
-  return null;
-}
+const Q = 1 / 655.35;
 
-/** Compute a normalisation transform (center + scale to ±50 unit cube). */
-function computeTransform(nodes) {
-  const bbox = new THREE.Box3();
-  for (const n of nodes) bbox.expandByPoint(new THREE.Vector3(n.x, n.y, n.z));
-  const center = new THREE.Vector3();
-  const size   = new THREE.Vector3();
-  bbox.getCenter(center);
-  bbox.getSize(size);
-  const scale = 100 / Math.max(size.x, size.y, size.z, 1e-6);
-  return function xf(pt) {
-    const q = Array.isArray(pt) ? { x: pt[0], y: pt[1], z: pt[2] } : pt;
-    return {
-      x: (q.x - center.x) * scale,
-      y: (q.y - center.y) * scale,
-      z: (q.z - center.z) * scale,
-    };
-  };
-}
-
-/** Build a THREE.LineSegments for an edge set. */
-function buildEdgeLines(edges, xf, color, opacity) {
-  const positions  = [];
-  const vertColors = DIRECTED ? [] : null;
-  const cStart     = new THREE.Color('#' + DIR_START);
-  const cEnd       = new THREE.Color('#' + DIR_END);
-  const tmp        = new THREE.Color();
-
-  for (const edge of edges) {
-    const pts = edge.points;
-    const n   = pts.length;
-    for (let i = 0; i < n - 1; i++) {
-      const a = xf(pts[i]);
-      const b = xf(pts[i + 1]);
-      positions.push(a.x, a.y, a.z, b.x, b.y, b.z);
-      if (DIRECTED) {
-        tmp.copy(cStart).lerp(cEnd, i / (n - 1));
-        vertColors.push(tmp.r, tmp.g, tmp.b);
-        tmp.copy(cStart).lerp(cEnd, (i + 1) / (n - 1));
-        vertColors.push(tmp.r, tmp.g, tmp.b);
-      }
+/** Decode an edge set E into a Float32Array of line-segment endpoints. */
+function decodeEdges(E) {
+  const d = E.d;
+  const nEdges = E.n ? E.n.length : d.length / 3 / E.k;
+  const counts = i => E.n ? E.n[i] : E.k;
+  let segs = 0;
+  for (let i = 0; i < nEdges; i++) segs += counts(i) - 1;
+  const out = new Float32Array(segs * 6);
+  let o = 0, r = 0;
+  for (let i = 0; i < nEdges; i++) {
+    let x = d[r++], y = d[r++], z = d[r++];
+    for (let j = 1, n = counts(i); j < n; j++) {
+      const px = x, py = y, pz = z;
+      x += d[r++]; y += d[r++]; z += d[r++];
+      out[o++] = px * Q - 50; out[o++] = py * Q - 50; out[o++] = pz * Q - 50;
+      out[o++] = x  * Q - 50; out[o++] = y  * Q - 50; out[o++] = z  * Q - 50;
     }
   }
+  return { positions: out, nEdges };
+}
 
+/** Straight edges: E.e holds node index pairs; positions come from the quantized nodes. */
+function decodeStraight(E, nodes) {
+  const nEdges = E.e.length / 2;
+  const out = new Float32Array(nEdges * 6);
+  let o = 0;
+  for (let i = 0; i < nEdges; i++) {
+    for (let k = 0; k < 2; k++) {
+      const n = E.e[2 * i + k] * 3;
+      out[o++] = nodes[n] * Q - 50; out[o++] = nodes[n + 1] * Q - 50; out[o++] = nodes[n + 2] * Q - 50;
+    }
+  }
+  return { positions: out, nEdges };
+}
+
+function buildEdgeLines(E, color, nodes) {
+  const { positions, nEdges } = E.e ? decodeStraight(E, nodes) : decodeEdges(E);
+  // Dense graphs get lower opacity so they don't turn into a solid blob.
+  const opacity = OPACITY_PARAM != null
+    ? parseFloat(OPACITY_PARAM)
+    : Math.min(0.6, Math.max(0.12, 0.6 * Math.sqrt(2000 / nEdges)));
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  if (DIRECTED) geo.setAttribute('color', new THREE.Float32BufferAttribute(vertColors, 3));
-
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   const mat = new THREE.LineBasicMaterial({
-    color:        DIRECTED ? 0xffffff : color,
-    vertexColors: DIRECTED,
-    transparent:  true,
-    opacity:      opacity,
-    blending:     BLENDING,
-    depthWrite:   false,
+    color, transparent: true, opacity, blending: BLENDING, depthWrite: false,
   });
-
   return new THREE.LineSegments(geo, mat);
 }
 
-/** Build instanced node spheres. */
-function buildNodes(nodes, xf) {
-  const radius = Math.max(0.4, 100 / Math.sqrt(nodes.length) * 0.12) / 10;
+function buildNodes(flat) {
+  const n      = flat.length / 3;
+  const radius = Math.max(0.4, 100 / Math.sqrt(n) * 0.12) / 10;
   const sgeo   = new THREE.SphereGeometry(radius, 10, 10);
   const smat   = new THREE.MeshPhongMaterial({ color: NODE_INT, emissive: 0x2a2a2a, shininess: 60 });
-  const imesh  = new THREE.InstancedMesh(sgeo, smat, nodes.length);
+  const imesh  = new THREE.InstancedMesh(sgeo, smat, n);
   const dummy  = new THREE.Object3D();
-  for (let i = 0; i < nodes.length; i++) {
-    const t = xf(nodes[i]);
-    dummy.position.set(t.x, t.y, t.z);
+  for (let i = 0; i < n; i++) {
+    dummy.position.set(flat[3 * i] * Q - 50, flat[3 * i + 1] * Q - 50, flat[3 * i + 2] * Q - 50);
     dummy.updateMatrix();
     imesh.setMatrixAt(i, dummy.matrix);
   }
@@ -348,162 +262,101 @@ function buildNodes(nodes, xf) {
   return imesh;
 }
 
-// ── Data loading + rendering ─────────────────────────────────────────────────
+const fetchJson = url => fetch(url).then(r => { if (!r.ok) throw new Error(url + ': ' + r.statusText); return r.json(); });
 
 async function load() {
-  const lineObjects = {};  // algo key -> THREE.LineSegments
-  let nodes = null;
-  let xf    = null;
+  const base = await fetchJson(DATA_URL + '/base.json');
+  if (!base.nodes?.length) throw new Error('no nodes in ' + DATA_URL);
 
-  if (hasAlgoParams) {
-    // ── Multi-file mode: load each algorithm's file in parallel ────────────
-    const fetches = ALGORITHMS.map(algo => {
-      const url = p.get(algo.param);
-      if (!url) return Promise.resolve(null);
-      return fetch(url).then(r => r.ok ? r.json() : null).catch(() => null);
-    });
-
-    const results = await Promise.all(fetches);
-
-    // Extract nodes from the first successful file
-    for (const data of results) {
-      if (data?.nodes?.length) { nodes = data.nodes; break; }
-    }
-    if (!nodes?.length) {
-      console.error('viewer: no nodes found in any provided file');
-      return;
-    }
-
-    xf = computeTransform(nodes);
-
-    // Build edge lines for each available algorithm
-    for (let i = 0; i < ALGORITHMS.length; i++) {
-      const algo = ALGORITHMS[i];
-      const data = results[i];
-      if (!data) continue;
-      const edges = extractEdges(data, algo.edgeKeys);
-      if (!edges) continue;
-
-      const color   = EDGE_OVERRIDE ? ('#' + EDGE_HEX) : algo.color;
-      const opacity = OPACITY_PARAM != null ? parseFloat(OPACITY_PARAM) : algo.opacity;
-      const lines   = buildEdgeLines(edges, xf, color, opacity);
-      lines.visible = false;
-      scene.add(lines);
-      lineObjects[algo.key] = lines;
-    }
-  } else {
-    // ── Single-file fallback (backward compatible) ─────────────────────────
-    const data = await fetch(DATA_URL).then(r => { if (!r.ok) throw new Error(r.statusText); return r.json(); });
-    nodes = data.nodes;
-    if (!nodes?.length) {
-      console.error('viewer: no nodes in', DATA_URL);
-      return;
-    }
-
-    xf = computeTransform(nodes);
-
-    // Try to build lines for all available edge sets in the single file
-    for (const algo of ALGORITHMS) {
-      const edges = data[algo.edgeKeys[0]];
-      if (!edges?.length) continue;
-      const color   = EDGE_OVERRIDE ? ('#' + EDGE_HEX) : algo.color;
-      const opacity = OPACITY_PARAM != null ? parseFloat(OPACITY_PARAM) : algo.opacity;
-      const lines   = buildEdgeLines(edges, xf, color, opacity);
-      lines.visible = false;
-      scene.add(lines);
-      lineObjects[algo.key] = lines;
-    }
-
-    // If no keyed sets found, try the legacy MODE-based approach
-    if (Object.keys(lineObjects).length === 0) {
-      const modeMap = { xmseb: 'gpu', xmsebCpu: 'cpu', mseb: 'mseb', original: 'unbundled' };
-      const edges = data[MODE] ?? data.xmseb ?? data.original ?? [];
-      if (edges.length) {
-        const mappedKey = modeMap[MODE] ?? 'gpu';
-        const algo      = ALGORITHMS.find(a => a.key === mappedKey) ?? ALGORITHMS[0];
-        const color     = EDGE_OVERRIDE ? ('#' + EDGE_HEX) : algo.color;
-        const opacity   = OPACITY_PARAM != null ? parseFloat(OPACITY_PARAM) : algo.opacity;
-        const lines     = buildEdgeLines(edges, xf, color, opacity);
-        lines.visible   = true;
+  // key -> LineSegments (built lazily, cached); pending fetches are cached as promises too.
+  const lineObjects = {};
+  const pending = {};
+  function ensure(algo) {
+    if (lineObjects[algo.key]) return Promise.resolve(lineObjects[algo.key]);
+    pending[algo.key] ??= (algo.key === 'unbundled' ? Promise.resolve(base.original)
+                                                    : fetchJson(`${DATA_URL}/${algo.key}.json`))
+      .then(E => {
+        const lines = buildEdgeLines(E, algo.color, base.nodes);
+        lines.visible = false;
         scene.add(lines);
-        lineObjects[algo.key] = lines;
-      }
+        return (lineObjects[algo.key] = lines);
+      })
+      .catch(err => { delete pending[algo.key]; throw err; });
+    return pending[algo.key];
+  }
+
+  const initial = ALGORITHMS.find(a => a.key === MODE);
+  const first = await ensure(initial);
+  first.visible = true;
+  scene.add(buildNodes(base.nodes));
+
+  const toolbar = document.getElementById('toolbar');
+  if (!IS_LIGHT_BG) toolbar.classList.add('dark-bg');
+  let wanted = MODE;
+  function show(key) {
+    wanted = key;
+    for (const [k, l] of Object.entries(lineObjects)) l.visible = (k === key);
+    for (const b of toolbar.querySelectorAll('.algo-btn')) b.classList.toggle('active', b.dataset.key === key);
+    parent.postMessage({ type: 'xmseb-viewer-mode', mode: key }, '*');
+  }
+  for (const algo of ALGORITHMS) {
+    const btn = document.createElement('button');
+    btn.className = 'algo-btn' + (algo.key === MODE ? ' active' : '');
+    btn.textContent = algo.label;
+    btn.dataset.key = algo.key;
+    btn.style.setProperty('--algo-color', algo.color);
+    if (!available(algo.key)) {
+      btn.disabled = true;
+      btn.title = MISSING[algo.key] ?? 'No result for this network.';
+    } else {
+      btn.addEventListener('click', () => {
+        if (lineObjects[algo.key]) { show(algo.key); return; }
+        wanted = algo.key;
+        btn.textContent = 'Loading…';
+        btn.classList.add('loading');
+        ensure(algo).then(() => { if (wanted === algo.key) show(algo.key); })
+          .catch(err => { console.error(err); btn.title = 'Could not load this technique.'; })
+          .finally(() => { btn.textContent = algo.label; btn.classList.remove('loading'); });
+      });
+    }
+    toolbar.appendChild(btn);
+  }
+  toolbar.hidden = !SHOW_UI;
+
+  // Frame the bulk of the data (1st-99th percentile per axis of the xMSEB points, so a few
+  // stray bundle points don't shrink everything). base.view holds the precomputed box so the
+  // start view is the same in every mode; without it, compute it from the loaded set.
+  const c = [0, 0, 0], h = [0, 0, 0];
+  if (base.view) {
+    for (let a = 0; a < 3; a++) { c[a] = base.view.c[a]; h[a] = base.view.h[a]; }
+  } else {
+    const ref = (lineObjects.xmseb ?? first).geometry.attributes.position.array;
+    const step = Math.max(1, Math.floor(ref.length / 3 / 50000));
+    for (let a = 0; a < 3; a++) {
+      const v = [];
+      for (let i = 0; i < ref.length / 3; i += step) v.push(ref[3 * i + a]);
+      v.sort((x, y) => x - y);
+      const lo = v[Math.floor(v.length * 0.01)], hi = v[Math.min(v.length - 1, Math.floor(v.length * 0.99))];
+      c[a] = (lo + hi) / 2; h[a] = Math.max((hi - lo) / 2, 1);
     }
   }
-
-  const availableKeys = Object.keys(lineObjects);
-  if (availableKeys.length === 0) {
-    console.error('viewer: no edge data found');
-    return;
-  }
-
-  // Nodes
-  scene.add(buildNodes(nodes, xf));
-
-  // Determine initial active mode, skipping GPU if unsupported
-  let activeMode = MODE;
-  if (activeMode === 'gpu' && !GPU_SUPPORTED && lineObjects['cpu']) activeMode = 'cpu';
-  if (!lineObjects[activeMode]) {
-    activeMode = ALGORITHMS.map(a => a.key).find(k => lineObjects[k] && (k !== 'gpu' || GPU_SUPPORTED))
-                 ?? ALGORITHMS.map(a => a.key).find(k => lineObjects[k])
-                 ?? availableKeys[0];
-  }
-  lineObjects[activeMode].visible = true;
-
-  // Build toolbar
-  const toolbar  = document.getElementById('toolbar');
-  const notice   = document.getElementById('webgpu-notice');
-  if (IS_LIGHT_BG) toolbar.classList.add('light-bg');
-
-  if (availableKeys.length >= 2) {
-    for (const algo of ALGORITHMS) {
-      if (!lineObjects[algo.key]) continue;
-
-      const gpuDisabled = (algo.key === 'gpu' && !GPU_SUPPORTED);
-
-      const btn = document.createElement('button');
-      btn.className = 'algo-btn'
-        + (algo.key === activeMode ? ' active' : '')
-        + (gpuDisabled ? ' no-gpu' : '');
-      btn.textContent = algo.label;
-      btn.dataset.key = algo.key;
-      btn.style.setProperty('--algo-color', algo.color);
-      if (gpuDisabled) btn.title = 'WebGPU is not supported in this browser';
-
-      if (!gpuDisabled) {
-        btn.addEventListener('click', () => {
-          for (const [k, lines] of Object.entries(lineObjects)) {
-            lines.visible = (k === algo.key);
-          }
-          for (const b of toolbar.querySelectorAll('.algo-btn')) {
-            b.classList.toggle('active', b.dataset.key === algo.key);
-          }
-        });
-      }
-
-      toolbar.appendChild(btn);
-    }
-    toolbar.hidden = false;
-
-    // Show warning notice if the GPU option is present but unavailable
-    if (lineObjects['gpu'] && !GPU_SUPPORTED) {
-      notice.textContent = '⚠ WebGPU not supported — GPU option disabled';
-      if (IS_LIGHT_BG) notice.classList.add('light-bg-notice');
-      notice.hidden = false;
-    }
-  }
-
-  // Fit camera
-  const dist = 150;
-  camera.position.set(0, 0, dist);
+  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const dist = Math.max(20, Math.max(h[1], h[0] / camera.aspect) * 1.3 / t + h[2]);
+  controls.target.set(c[0], c[1], c[2]);
+  camera.position.set(c[0], c[1], c[2] + dist);
   camera.near = dist * 0.001;
   camera.far  = dist * 100;
   camera.updateProjectionMatrix();
-  controls.target.set(0, 0, 0);
   controls.update();
+
+  renderer.render(scene, camera);
+  document.body.dataset.ready = '1';
 }
 
-load().catch(err => console.error('viewer load error:', err));
+load().catch(err => {
+  console.error('viewer load error:', err);
+  document.getElementById('loading').textContent = 'Could not load the graph.';
+});
 </script>
 </body>
 </html>

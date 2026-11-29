@@ -1,4 +1,4 @@
-<div class="img-compare" style="position:relative;width:50%;aspect-ratio:4/3;overflow:hidden;cursor:col-resize;user-select:none;touch-action:none;border-radius:6px;">
+<div class="img-compare" style="position:relative;width:100%;aspect-ratio:{{ include.aspect | default: "4/3" }};overflow:hidden;cursor:col-resize;user-select:none;touch-action:none;border-radius:6px;">
   <img src="{{ include.after }}" alt="After" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;">
   <div class="img-compare-before" style="position:absolute;inset:0;clip-path:inset(0 50% 0 0);">
     <img src="{{ include.before }}" alt="Before" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;">

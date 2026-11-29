@@ -1,0 +1,8 @@
+---
+---
+@import "{{ site.theme }}";
+
+@media screen and (min-width: 961px) {
+  .wrapper { width: auto; max-width: 1120px; padding: 0 24px; }
+  section { width: calc(100% - 320px); max-width: 800px; }
+}

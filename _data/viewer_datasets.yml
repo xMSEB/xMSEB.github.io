@@ -1,0 +1,16 @@
+datasets:
+  - {slug: us_airlines, label: "US airlines", nodes: "235", edges: "2,101", dim: 2D}
+  - {slug: us_migration, label: "US migration", nodes: "6,517", edges: "9,780", dim: 2D}
+  - {slug: eurosis, label: "EuroSiS", nodes: "1,285", edges: "7,586", dim: 2D}
+  - {slug: jazz, label: "Jazz", nodes: "198", edges: "2,742", dim: 3D, source: "https://doi.org/10.1142/S0219525903001067"}
+  - {slug: email_eu_core, label: "Email EU core", nodes: "1,005", edges: "25,571", dim: 3D, missing: {fdeb: "No result: FDEB crashed on this network."}}
+  - {slug: les_miserables, label: "Les Misérables", nodes: "77", edges: "254", dim: 3D}
+  - {slug: celegans, label: "C. elegans", html: "<i>C. elegans</i>", nodes: "306", edges: "2,148", dim: 3D}
+  - {slug: neurons_1, label: "Neurons 1", nodes: "17", edges: "240", dim: 3D, source: "https://doi.org/10.5281/zenodo.10519411"}
+  - {slug: neurons_2, label: "Neurons 2", nodes: "47", edges: "1,790", dim: 3D, source: "https://doi.org/10.5281/zenodo.10519411"}
+  - {slug: neurons_8, label: "Neurons 8", nodes: "39", edges: "1,128", dim: 3D, source: "https://doi.org/10.5281/zenodo.10519411"}
+  - {slug: scivis2023, label: "SciVis 2023", nodes: "5,000", edges: "7,222", dim: 3D}
+  - {slug: flywire, label: "FlyWire", nodes: "78", edges: "2,495", dim: 3D}
+  - {slug: lausanne_234, label: "Lausanne 234", nodes: "234", edges: "3,538", dim: 3D}
+  - {slug: lausanne_1015, label: "Lausanne 1015", nodes: "1,015", edges: "12,729", dim: 3D}
+  - {slug: openflights, label: "OpenFlights", nodes: "3,214", edges: "18,858", dim: 3D, missing: {fdeb: "No result: FDEB did not finish within 10 hours."}}

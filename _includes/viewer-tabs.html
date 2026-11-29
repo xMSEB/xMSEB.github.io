@@ -1,0 +1,72 @@
+<div class="tt-tabs" role="tablist" aria-label="3D network" id="vt-tabs">
+{%- for d in site.data.viewer_datasets.datasets %}
+<button type="button" class="tt-tab" role="tab" id="vt-tab-{{ d.slug }}" aria-controls="vt-stage" aria-selected="{% if d.slug == 'jazz' %}true{% else %}false{% endif %}" tabindex="{% if d.slug == 'jazz' %}0{% else %}-1{% endif %}" data-slug="{{ d.slug }}" data-note="{{ d.nodes }} nodes · {{ d.edges }} edges · {{ d.dim }} network{% if d.source %} · <a href='{{ d.source }}'>source</a>{% endif %}" data-label="{{ d.label | escape }}" data-techs="{% unless d.missing.fdeb %}fdeb,{% endunless %}{% unless d.missing.vbeb %}vbeb,{% endunless %}{% unless d.missing.mseb %}mseb,{% endunless %}xmseb" data-missing="{{ d.missing | jsonify | uri_escape }}">{% if d.html %}{{ d.html }}{% else %}{{ d.label }}{% endif %}</button>
+{%- endfor %}
+</div>
+<p class="tt-note" id="vt-note"></p>
+<div class="pm-wrap">
+<div id="vt-stage" role="tabpanel" aria-labelledby="vt-tab-jazz" style="position:relative;aspect-ratio:16/10;background:#fff;border:1px solid #ddd;border-radius:4px;overflow:hidden;">
+  <div id="vt-facade" style="position:absolute;inset:0;cursor:pointer;">
+    <img id="vt-thumb" src="{{ '/thumbnails/jazz.jpg' | relative_url }}" alt="Jazz network preview" style="width:100%;height:100%;object-fit:cover;display:block;">
+    <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;">
+      <button type="button" id="vt-load" style="font:inherit;font-size:1.2rem;padding:.6em 1.4em;background:rgba(0,0,0,.6);color:#fff;border:1px solid #fff;border-radius:4px;cursor:pointer;">▶ Load 3D viewer</button>
+    </div>
+  </div>
+</div>
+<p class="pm-cap">Each technique at its default parameters: xMSEB (blue), MSEB (green), VBEB (purple), FDEB (orange), and the unbundled input (grey). Drag to rotate, scroll to zoom, WASD/arrow keys to move.</p>
+</div>
+<script>
+(function(){
+  var list=document.getElementById('vt-tabs');if(!list)return;
+  var tabs=[].slice.call(list.querySelectorAll('[role=tab]'));
+  var stage=document.getElementById('vt-stage'),facade=document.getElementById('vt-facade'),
+      thumb=document.getElementById('vt-thumb'),note=document.getElementById('vt-note');
+  var base='{{ "/" | relative_url }}'.replace(/\/?$/,'/');
+  var viewerUrl=base+'viewer.html',mode='xmseb',frame=null,current=null;
+  function src(slug){
+    var t=document.getElementById('vt-tab-'+slug),techs=t.dataset.techs.split(',');
+    var m=(mode==='unbundled'||techs.indexOf(mode)>=0)?mode:'xmseb';
+    var u=viewerUrl+'?data='+encodeURIComponent(base+'graphs/'+slug)+'&mode='+m+'&techs='+t.dataset.techs;
+    if(t.dataset.missing&&t.dataset.missing!=='null'&&t.dataset.missing!=='%7B%7D')u+='&missing='+t.dataset.missing;
+    return u;
+  }
+  function select(tab,focus,updateHash){
+    tabs.forEach(function(t){var on=t===tab;t.setAttribute('aria-selected',on);t.tabIndex=on?0:-1;});
+    current=tab.dataset.slug;
+    stage.setAttribute('aria-labelledby',tab.id);
+    note.innerHTML=tab.dataset.note;
+    if(frame){frame.src=src(current);}
+    else{thumb.src=base+'thumbnails/'+current+'.jpg';thumb.alt=tab.dataset.label+' network preview';}
+    if(focus)tab.focus();
+    if(updateHash&&window.history&&history.replaceState){
+      try{history.replaceState(null,'','#viewer-'+current);}catch(e){}
+    }
+  }
+  function activate(){
+    if(frame)return;
+    frame=document.createElement('iframe');
+    frame.src=src(current);
+    frame.title='Interactive 3D view';
+    frame.allowFullscreen=true;
+    frame.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0;display:block;';
+    facade.replaceWith(frame);
+  }
+  facade.addEventListener('click',activate);
+  window.addEventListener('message',function(e){
+    if(frame&&e.source===frame.contentWindow&&e.data&&e.data.type==='xmseb-viewer-mode'&&['unbundled','fdeb','vbeb','mseb','xmseb'].indexOf(e.data.mode)>=0)mode=e.data.mode;
+  });
+  tabs.forEach(function(t,i){
+    t.addEventListener('click',function(){select(t,false,true);});
+    t.addEventListener('keydown',function(e){
+      var n=null;
+      if(e.key==='ArrowRight')n=tabs[(i+1)%tabs.length];
+      else if(e.key==='ArrowLeft')n=tabs[(i-1+tabs.length)%tabs.length];
+      else if(e.key==='Home')n=tabs[0];
+      else if(e.key==='End')n=tabs[tabs.length-1];
+      if(n){e.preventDefault();select(n,true,true);}
+    });
+  });
+  var m=/^#viewer-(.+)$/.exec(location.hash);
+  select((m&&document.getElementById('vt-tab-'+m[1]))||document.getElementById('vt-tab-jazz'),false,false);
+})();
+</script>

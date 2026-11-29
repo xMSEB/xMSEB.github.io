@@ -1,0 +1,55 @@
+<style>
+.tt-missing{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;aspect-ratio:var(--tt-ar,4/3);padding:10px;border:1px dashed #bbb;border-radius:4px;background:#f6f6f6;color:#888;font-size:0.8em;text-align:center}
+</style>
+<div class="tt-tabs" role="tablist" aria-label="Benchmark network" id="tt-tabs">
+{%- for d in site.data.technique_datasets.datasets %}
+<button type="button" class="tt-tab" role="tab" id="tt-tab-{{ d.slug }}" aria-controls="tt-panel-{{ d.slug }}" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}" tabindex="{% if forloop.first %}0{% else %}-1{% endif %}" data-slug="{{ d.slug }}">{% if d.html %}{{ d.html }}{% else %}{{ d.label }}{% endif %}</button>
+{%- endfor %}
+</div>
+{%- for d in site.data.technique_datasets.datasets %}
+<div class="tt-panel" role="tabpanel" id="tt-panel-{{ d.slug }}" aria-labelledby="tt-tab-{{ d.slug }}"{% unless forloop.first %} hidden{% endunless %}>
+<p class="tt-note">{{ d.edges }} edges · {{ d.dim }} network{% if d.dim == "3D" %}, viewed along the z axis.{% endif %}</p>
+<div class="pm-wrap"><div class="pm-inner"><div class="pm-grid3">
+{%- for t in site.data.technique_datasets.techniques %}
+{%- assign src = "techniques/" | append: d.slug | append: "__" | append: t.key | append: ".jpg" %}
+{%- if t.key == "input" %}{% capture alt %}{{ d.label }} unbundled{% endcapture %}{% capture small %}{{ d.edges }} straight edges{% endcapture %}
+{%- else %}{% capture alt %}{{ d.label }} bundled with {{ t.name }}{% endcapture %}{% assign small = t.note %}{% endif %}
+<figure class="pm-fig">
+{%- if d.missing[t.key] %}<div class="tt-missing"{% if d.ar %} style="--tt-ar:{{ d.ar }}"{% endif %}>{{ d.missing[t.key] }}</div>
+{%- else %}<a class="pm-cell" href="{{ src }}"><img src="{{ src }}" alt="{{ alt }}" loading="lazy"></a>{% endif %}
+<figcaption class="pm-fcap"><b>{{ t.name }}</b><small>{{ small }}</small></figcaption></figure>
+{%- endfor %}
+</div></div></div>
+</div>
+{%- endfor %}
+<p class="pm-cap">Each technique at its default parameters. 2D renders of the output polylines; 3D networks are viewed along the z axis. Click an image to enlarge.</p>
+<script>
+(function(){
+  var list=document.getElementById('tt-tabs');if(!list)return;
+  var tabs=[].slice.call(list.querySelectorAll('[role=tab]'));
+  function select(tab,focus,updateHash){
+    tabs.forEach(function(t){
+      var on=t===tab;
+      t.setAttribute('aria-selected',on);t.tabIndex=on?0:-1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden=!on;
+    });
+    if(focus)tab.focus();
+    if(updateHash&&window.history&&history.replaceState){
+      try{history.replaceState(null,'','#techniques-'+tab.dataset.slug);}catch(e){}
+    }
+  }
+  tabs.forEach(function(t,i){
+    t.addEventListener('click',function(){select(t,false,true);});
+    t.addEventListener('keydown',function(e){
+      var n=null;
+      if(e.key==='ArrowRight')n=tabs[(i+1)%tabs.length];
+      else if(e.key==='ArrowLeft')n=tabs[(i-1+tabs.length)%tabs.length];
+      else if(e.key==='Home')n=tabs[0];
+      else if(e.key==='End')n=tabs[tabs.length-1];
+      if(n){e.preventDefault();select(n,true,true);}
+    });
+  });
+  var m=/^#techniques-(.+)$/.exec(location.hash);
+  if(m){var t=document.getElementById('tt-tab-'+m[1]);if(t)select(t,false,false);}
+})();
+</script>
