@@ -4,6 +4,9 @@
  * Lazily loads the script on first call to initBundlerCPU().
  */
 
+import { loadWasmModule } from './wasm_loader.js';
+import { XMSEB_FIXED, XMSEB_BELL_DERIVE, DEFAULT_BELL_SCALE } from './params.js';
+
 let M = null;
 
 /**
@@ -13,22 +16,13 @@ let M = null;
 export async function initBundlerCPU() {
   if (M) return;
 
-  // Dynamically inject the script. BundlerModuleCPU is a distinct export name
-  // so it doesn't collide with window.BundlerModule (GPU build).
-  // Keep onload synchronous (not async) so that errors from factory() propagate
-  // correctly — an async onload swallows rejections inside the Promise executor.
-  const factory = await new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src   = '../bundler_wasm/bundler_cpu.js';
-    script.onload = () => {
-      if (!window.BundlerModuleCPU)
-        return reject(new Error('BundlerModuleCPU not found after script load'));
-      resolve(window.BundlerModuleCPU);
-    };
-    script.onerror = () => reject(new Error('Failed to load bundler_wasm/bundler_cpu.js'));
-    document.head.appendChild(script);
+  // BundlerModuleCPU is a distinct export name so it doesn't collide with
+  // window.BundlerModule (GPU build).
+  const { factory, locateFile } = await loadWasmModule('xMSEB CPU', 'bundler_cpu.js', () => {
+    if (!window.BundlerModuleCPU) throw new Error('BundlerModuleCPU not found after script load');
+    return window.BundlerModuleCPU;
   });
-  M = await factory({ locateFile: (path) => `../bundler_wasm/${path}` });
+  M = await factory({ locateFile });
 }
 
 /**
@@ -36,8 +30,9 @@ export async function initBundlerCPU() {
  *
  * @param {Array<{x,y,z}>} nodeList
  * @param {Array<{from,to,weight}>} edgeList
- * @param {{c_thr, numcycles, start_i, bell, smooth, directed}} params
- * @returns parsed JSON: { edges: [{points:[[x,y,z],...], weight, startCluster, endCluster}] }
+ * @param {{c_thr: number, directed: boolean, bell_scale?: number}} params bell_scale = kernel width as a fraction of the median edge length (default 0.125); the width itself is derived by the bundler
+ * @returns parsed JSON: { edges: [{points:[[x,y,z],...], weight, startCluster, endCluster}], bell, bell_scale, bell_lmed }
+ *          bell = effective kernel width used (bell_scale * median edge length), bell_scale = the factor used, bell_lmed = that median length
  */
 export function runBundlerCPU(nodeList, edgeList, params) {
   if (!M) throw new Error('CPU bundler not initialised — call initBundlerCPU() first');
@@ -69,14 +64,17 @@ export function runBundlerCPU(nodeList, edgeList, params) {
   new Int32Array  (M.HEAPU8.buffer, eBuf, edgeEndpoints.length).set(edgeEndpoints);
   new Float32Array(M.HEAPU8.buffer, wBuf, edgeWeights.length).set(edgeWeights);
 
+  // Always set bell_scale so a previous run's value never leaks into this one.
+  M.ccall('bundler_set_option', null, ['string', 'number'], ['bell_scale', params.bell_scale ?? DEFAULT_BELL_SCALE]);
+
   const ptr = M._bundler_run(
     nBuf, numNodes,
     eBuf, wBuf, numEdges,
     params.c_thr,
-    params.numcycles,
-    params.start_i,
-    params.bell,
-    params.smooth,
+    XMSEB_FIXED.numcycles,
+    XMSEB_FIXED.start_i,
+    XMSEB_BELL_DERIVE,
+    XMSEB_FIXED.smooth,
     params.directed ? 1 : 0,
   );
 

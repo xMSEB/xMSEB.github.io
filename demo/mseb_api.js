@@ -4,6 +4,8 @@
  * Lazily loads the script on first call to initMseb().
  */
 
+import { loadWasmModule } from './wasm_loader.js';
+
 let M = null;
 
 /**
@@ -13,24 +15,15 @@ let M = null;
 export async function initMseb() {
   if (M) return;
 
-  // Dynamically inject the script. Both modules export as BundlerModule,
-  // so save the existing value and restore it after capturing mseb's factory.
-  const factory = await new Promise((resolve, reject) => {
-    const prev   = window.BundlerModule;
-    const script = document.createElement('script');
-    script.src   = '../mseb_wasm/bundler.js';
-    script.onload = () => {
-      const msebFactory  = window.BundlerModule;
-      window.BundlerModule = prev;   // restore bundler_wasm's factory
-      resolve(msebFactory);
-    };
-    script.onerror = () => reject(new Error('Failed to load mseb_wasm/bundler.js'));
-    document.head.appendChild(script);
+  // Both modules export as BundlerModule, so save the existing value and restore it after
+  // capturing mseb's factory.
+  const prev = window.BundlerModule;
+  const { factory, locateFile } = await loadWasmModule('MSEB', 'mseb.js', () => {
+    const msebFactory = window.BundlerModule;
+    window.BundlerModule = prev;   // restore xmseb/wasm's factory
+    return msebFactory;
   });
-
-  M = await factory({
-    locateFile: (path) => `../mseb_wasm/${path}`,
-  });
+  M = await factory({ locateFile });
 }
 
 /**
@@ -38,11 +31,13 @@ export async function initMseb() {
  *
  * @param {Array<{x,y,z}>} nodeList
  * @param {Array<{from,to,weight}>} edgeList
- * @param {{c_thr, numcycles, start_i, bell, smooth, directed}} params
+ * @param {{c_thr: number, bell: number, numcycles: number, start_i: number, smooth: number}} params
+ *        bell is the absolute kernel width in data units
  * @returns parsed JSON: { edges: [{points:[[x,y,z],...], weight, startCluster, endCluster}] }
  */
 export function runMseb(nodeList, edgeList, params) {
   if (!M) throw new Error('MSEB not initialised — call initMseb() first');
+  if (!(params.bell > 0)) throw new Error('MSEB kernel width must be positive');
 
   const numNodes = nodeList.length;
   const numEdges = edgeList.length;
@@ -79,7 +74,7 @@ export function runMseb(nodeList, edgeList, params) {
     params.start_i,
     params.bell,
     params.smooth,
-    params.directed ? 1 : 0,
+    0,   // MSEB has no direction-aware mode
   );
 
   const json = M.UTF8ToString(ptr);
@@ -89,5 +84,7 @@ export function runMseb(nodeList, edgeList, params) {
   M._free(eBuf);
   M._free(wBuf);
 
-  return JSON.parse(json);
+  const result = JSON.parse(json);
+  if (result.error) throw new Error(result.error);
+  return result;
 }

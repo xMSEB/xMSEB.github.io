@@ -2,7 +2,6 @@ theme: jekyll-theme-minimal
 title: "xMSEB: Extended Mean-Shift Edge Bundling"
 description: Fast, artifact-free edge bundling for 2D and 3D networks, with edge weights and directed edges.
 exclude:
-  - CLAUDE.md
   - README.md
   - Gemfile
   - Gemfile.lock

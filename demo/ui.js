@@ -4,15 +4,40 @@
  */
 
 import { complexity } from './datasets.js';
+import {
+  strengthToCthr, spacingsToBellScale, WIDTH_SPACINGS,
+  spacingsFromSliderPos, sliderPosFromSpacings, roundSpacings,
+} from './params.js';
 
-const PARAMS = ['c_thr', 'numcycles', 'start_i', 'bell', 'smooth'];
+// Per-param mapping between the range input and the number input. The default
+// is identity; the width slider is a logarithmic position, so its number input
+// shows the bundle width in sample spacings (s) instead.
+// sliderToValue(slider) -> value; valueToSlider(value) -> slider position;
+// clamp(value) -> clamped value shown/used for the number input.
+const identity = (v) => v;
+const PARAMS = {
+  strength: { sliderToValue: identity, valueToSlider: identity, clamp: null },
+  'mseb-cthr':      { sliderToValue: identity, valueToSlider: identity, clamp: null },
+  'mseb-bell':      { sliderToValue: identity, valueToSlider: identity, clamp: null },
+  'mseb-numcycles': { sliderToValue: identity, valueToSlider: identity, clamp: null },
+  'mseb-start-i':   { sliderToValue: identity, valueToSlider: identity, clamp: null },
+  'mseb-smooth':    { sliderToValue: identity, valueToSlider: identity, clamp: null },
+  width: {
+    sliderToValue: (p) => spacingsFromSliderPos(p),
+    valueToSlider: (s) => sliderPosFromSpacings(s),
+    clamp: [WIDTH_SPACINGS.min, WIDTH_SPACINGS.max],
+  },
+};
+
+// Which technique a parameter belongs to; passed to onParamChange.
+const paramKind = (key) => (key.startsWith('mseb-') ? 'mseb' : 'xmseb');
 
 export class UI {
   /**
    * @param {object} handlers
    * @param {function} handlers.onDatasetSelect - called with a dataset object (built-in)
    * @param {function} handlers.onFileChange    - called with (nodesText, edgesText) for custom
-   * @param {function} handlers.onParamChange   - called when any parameter changes
+   * @param {function} handlers.onParamChange   - called with 'xmseb' | 'mseb' when a parameter changes
    * @param {function} handlers.onViewChange    - called with 'bundled' | 'original' | 'mseb'
    * @param {function} handlers.onColorChange   - called with color map object
    * @param {Array}    datasets                 - DATASETS registry from datasets.js
@@ -136,28 +161,39 @@ export class UI {
   // ── Parameter sliders ───────────────────────────────────────────────────────
 
   _bindParams() {
-    for (const key of PARAMS) {
+    for (const [key, m] of Object.entries(PARAMS)) {
       const slider = document.getElementById(key);
       const num    = document.getElementById(`${key}-num`);
 
       slider.addEventListener('input', () => {
-        num.value = slider.value;
-        this._onParamChange();
+        num.value = m.sliderToValue(parseFloat(slider.value));
+        this._onParamChange(paramKind(key));
       });
 
       num.addEventListener('change', () => {
-        const clamped = Math.min(
-          Math.max(parseFloat(num.value), parseFloat(slider.min)),
-          parseFloat(slider.max),
-        );
-        num.value = slider.value = clamped;
-        this._onParamChange();
+        let v = parseFloat(num.value);
+        if (!isFinite(v)) v = parseFloat(m.sliderToValue(parseFloat(slider.value)));
+        const [lo, hi] = m.clamp ?? [parseFloat(slider.min), parseFloat(slider.max)];
+        v = Math.min(Math.max(v, lo), hi);
+        num.value = v;
+        slider.value = m.valueToSlider(v);
+        this._onParamChange(paramKind(key));
       });
     }
 
-    document.getElementById('directed').addEventListener('change', () => {
-      this._onParamChange();
-    });
+    for (const id of ['directed']) {
+      document.getElementById(id).addEventListener('change', () => {
+        this._onParamChange('xmseb');
+      });
+    }
+  }
+
+  /** Bundle width in sample spacings: the number input is the single source of truth. */
+  _getSpacings() {
+    const v = parseFloat(document.getElementById('width-num').value);
+    return isFinite(v)
+      ? Math.min(Math.max(v, WIDTH_SPACINGS.min), WIDTH_SPACINGS.max)
+      : WIDTH_SPACINGS.default;
   }
 
   // ── Color pickers ──────────────────────────────────────────────────────────
@@ -197,6 +233,9 @@ export class UI {
       btn.addEventListener('click', () => {
         for (const b of Object.values(buttons)) b.classList.remove('active');
         btn.classList.add('active');
+        // MSEB shows its own controls; every other view shows xMSEB's.
+        document.getElementById('params-xmseb').hidden = mode === 'mseb';
+        document.getElementById('params-mseb').hidden  = mode !== 'mseb';
         this._onViewChange(mode);
       });
     }
@@ -228,12 +267,21 @@ export class UI {
 
   getParams() {
     return {
-      c_thr:     parseFloat(document.getElementById('c_thr').value),
-      numcycles: parseInt  (document.getElementById('numcycles').value, 10),
-      start_i:   parseInt  (document.getElementById('start_i').value,   10),
-      bell:      parseFloat(document.getElementById('bell').value),
-      smooth:    parseInt  (document.getElementById('smooth').value,    10),
-      directed:  document.getElementById('directed').checked,
+      c_thr:    strengthToCthr(parseFloat(document.getElementById('strength').value)),
+      bell_scale: spacingsToBellScale(this._getSpacings()),
+      directed: document.getElementById('directed').checked,
+    };
+  }
+
+  /** MSEB's own parameters (absolute kernel width). */
+  getMsebParams() {
+    const num = (id) => parseFloat(document.getElementById(`mseb-${id}-num`).value);
+    return {
+      c_thr:     num('cthr'),
+      bell:      num('bell'),
+      numcycles: num('numcycles'),
+      start_i:   num('start-i'),
+      smooth:    num('smooth'),
     };
   }
 

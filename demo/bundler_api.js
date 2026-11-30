@@ -4,6 +4,9 @@
  * Handles memory allocation/deallocation and JSON parsing.
  */
 
+import { loadWasmModule } from './wasm_loader.js';
+import { XMSEB_FIXED, XMSEB_BELL_DERIVE, DEFAULT_BELL_SCALE } from './params.js';
+
 let M = null;
 
 /**
@@ -11,11 +14,26 @@ let M = null;
  * Must be called once before runBundler().
  */
 export async function initBundler() {
-  if (!window.BundlerModule) throw new Error('BundlerModule script not loaded');
-  M = await window.BundlerModule({
-    // bundler.wasm lives one directory up from the demo
-    locateFile: (path) => `../bundler_wasm/${path}`,
+  if (M) return;
+  // bundler.js / bundler.wasm live in viewers/web/wasm/ (versioned via build-info.json).
+  const { factory, locateFile } = await loadWasmModule('xMSEB GPU', 'bundler.js', () => {
+    if (!window.BundlerModule) throw new Error('BundlerModule not found after script load');
+    return window.BundlerModule;
   });
+  M = await factory({ locateFile });
+}
+
+/**
+ * Short description of the back end that ran the last runBundler() call, e.g.
+ * "GPU: apple-m4-pro" or "GPU module ran on CPU fallback" (no adapter was used).
+ */
+export function getGpuBackendLabel() {
+  if (!M) return '';
+  const info = M.UTF8ToString(M._bundler_get_info());
+  const m = /^\[gpu\] adapter: ([^|]*)/.exec(info);
+  if (!m) return 'GPU module ran on CPU fallback';
+  const [vendor, arch, device] = m[1].split(' / ').map(s => s.trim());
+  return `GPU: ${device || arch || vendor || 'unknown adapter'}`;
 }
 
 /**
@@ -23,8 +41,9 @@ export async function initBundler() {
  *
  * @param {Array<{x,y,z}>} nodeList
  * @param {Array<{from,to,weight}>} edgeList
- * @param {{c_thr, numcycles, start_i, bell, smooth, directed}} params
- * @returns parsed JSON: { edges: [{points:[[x,y,z],...], weight, startCluster, endCluster}] }
+ * @param {{c_thr: number, directed: boolean, bell_scale?: number}} params bell_scale = kernel width as a fraction of the median edge length (default 0.125); the width itself is derived by the bundler
+ * @returns parsed JSON: { edges: [{points:[[x,y,z],...], weight, startCluster, endCluster}], bell, bell_scale, bell_lmed }
+ *          bell = effective kernel width used (bell_scale * median edge length), bell_scale = the factor used, bell_lmed = that median length
  */
 export async function runBundler(nodeList, edgeList, params) {
   if (!M) throw new Error('Bundler not initialised — call initBundler() first');
@@ -59,6 +78,9 @@ export async function runBundler(nodeList, edgeList, params) {
   new Int32Array  (M.HEAPU8.buffer, eBuf, edgeEndpoints.length).set(edgeEndpoints);
   new Float32Array(M.HEAPU8.buffer, wBuf, edgeWeights.length).set(edgeWeights);
 
+  // Always set bell_scale so a previous run's value never leaks into this one.
+  M.ccall('bundler_set_option', null, ['string', 'number'], ['bell_scale', params.bell_scale ?? DEFAULT_BELL_SCALE]);
+
   // bundler_run uses emscripten_sleep internally (ASYNCIFY) — must use ccall with
   // {async: true} so Emscripten wraps the ASYNCIFY unwind/rewind into a Promise.
   // Calling M._bundler_run() synchronously would return a sentinel and flood the
@@ -69,8 +91,8 @@ export async function runBundler(nodeList, edgeList, params) {
     ['number','number','number','number','number',
      'number','number','number','number','number','number'],
     [nBuf, numNodes, eBuf, wBuf, numEdges,
-     params.c_thr, params.numcycles, params.start_i,
-     params.bell, params.smooth, params.directed ? 1 : 0],
+     params.c_thr, XMSEB_FIXED.numcycles, XMSEB_FIXED.start_i,
+     XMSEB_BELL_DERIVE, XMSEB_FIXED.smooth, params.directed ? 1 : 0],
     { async: true },
   );
 

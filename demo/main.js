@@ -3,7 +3,7 @@
  * Wires together the WASM bundler, Three.js scene, and UI controls.
  */
 
-import { initBundler,    runBundler,    getLastFibGPU } from './bundler_api.js';
+import { initBundler,    runBundler,    getLastFibGPU, getGpuBackendLabel } from './bundler_api.js';
 import { initBundlerCPU, runBundlerCPU, getLastFibCPU } from './bundler_api_cpu.js';
 import { initMseb,       runMseb       } from './mseb_api.js';
 import { Scene }                   from './scene.js';
@@ -219,6 +219,12 @@ async function main() {
   let xmsebCpuValid   = false;
   let xmsebCpuRunning = false;
   let viewMode    = 'bundled';
+
+  // dataVersion and the parameter key guard against results of runs that were
+  // started for an older dataset or parameter set and finish late.
+  let dataVersion = 0;
+  let msebTimer   = null;
+  const msebKey = (p) => `${p.c_thr}|${p.bell}|${p.numcycles}|${p.start_i}|${p.smooth}`;
   updateWebGPUWarning(viewMode);
 
   // Cached results for export — populated as each technique runs
@@ -285,17 +291,32 @@ async function main() {
     currentNodes    = parseNodes(nodesText);
     currentEdges    = parseEdges(edgesText);
     fitCamera       = true;
+    dataVersion++;
     msebValid       = false;
     xmsebCpuValid   = false;
     scheduleRun();
   }
 
-  function onParamChange() {
+  // kind: 'xmseb' | 'mseb'; each re-runs only its own technique.
+  function onParamChange(kind) {
     if (!currentNodes || !currentEdges) return;
-    msebValid     = false;
-    xmsebCpuValid = false;
     // Don't reset camera when only parameters change
-    scheduleRun();
+    if (kind === 'mseb') {
+      msebValid = false;
+      scheduleMsebRun();
+    } else {
+      xmsebCpuValid = false;
+      scheduleRun();
+    }
+  }
+
+  function scheduleMsebRun() {
+    if (viewMode !== 'mseb') return;   // runs when the MSEB view is selected
+    clearTimeout(msebTimer);
+    ui.setStatus('Re-running MSEB in 0.5 s…', 'waiting');
+    msebTimer = setTimeout(() => {
+      if (!msebValid && !msebRunning) runMsebNow();
+    }, 500);
   }
 
   function onViewChange(mode) {
@@ -371,12 +392,9 @@ async function main() {
       scene.setData(currentNodes, result.edges, originalEdges, fitCamera, params.directed);
       fitCamera = false;
       ui.setStatus(
-        `${result.edges.length} edges · ${currentNodes.length} nodes · ${ms} ms`,
+        `${result.edges.length} edges · ${currentNodes.length} nodes · ${ms} ms · ${getGpuBackendLabel()}`,
         'ok',
       );
-      if (viewMode === 'mseb' && !msebValid && !msebRunning) {
-        runMsebNow();
-      }
       if (viewMode === 'xmseb-cpu' && !xmsebCpuValid && !xmsebCpuRunning) {
         runXmsebCpuNow();
       }
@@ -434,10 +452,17 @@ async function main() {
 
     try {
       await initMseb();
+      const params = ui.getMsebParams();
+      const version = dataVersion;
       const t0     = performance.now();
-      const params = ui.getParams();
       const result = runMseb(currentNodes, currentEdges, params);
       const ms     = Math.round(performance.now() - t0);
+
+      // Parameters or data changed during the run: discard and run again.
+      if (version !== dataVersion || msebKey(params) !== msebKey(ui.getMsebParams())) {
+        if (viewMode === 'mseb') scheduleMsebRun();
+        return;
+      }
 
       exportMseb = result.edges;
       scene.setMsebLines(result.edges);

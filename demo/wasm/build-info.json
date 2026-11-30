@@ -1,0 +1,11 @@
+{
+  "built": "2026-11-30T18:52:47Z",
+  "files": {
+    "bundler.js": "ba65521578e6",
+    "bundler.wasm": "923b45dac6da",
+    "bundler_cpu.js": "217eb133ee6a",
+    "bundler_cpu.wasm": "7da49da498a4",
+    "mseb.js": "58dd2a92cc0f",
+    "mseb.wasm": "eb42d3cb7463"
+  }
+}
